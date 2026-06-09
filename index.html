@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Monitor de Guardia · Triage Activo</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+
+<body>
+    <div class="monitor-container">
+
+    <!-- CABECERA -->
+    <header class="topbar">
+
+        <div class="hospital-section">
+
+            <div class="hospital-logo">
+                ✚
+            </div>
+
+            <div class="hospital-name">
+                <div>HOSPITAL</div>
+                <div>CENTRAL</div>
+            </div>
+
+        </div>
+
+        <div class="separator"></div>
+
+        <div class="title-section">
+            <h1>TRIAGE GUARDIA</h1>
+            <p>Monitoreo de pacientes en espera</p>
+        </div>
+
+        <div id="spinner"></div>
+
+    </header>
+
+    <!-- FECHA Y HORA -->
+    <section class="datetime-bar">
+        <span id="ts">Última actualización: —</span>
+    </section>
+
+    <!-- TABLA PRINCIPAL -->
+    <section class="patients-card">
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th style="width:120px;">PRIORIDAD</th>
+                    <th>PACIENTE</th>
+                    <th style="width:180px;">INGRESO</th>
+                    <th style="width:260px;">ESTADO</th>
+                </tr>
+            </thead>
+
+            <tbody id="tbody">
+
+            </tbody>
+
+        </table>
+
+    </section>
+
+    <!-- CLASIFICACIÓN -->
+    <section class="triage-card">
+
+        <h2>CLASIFICACIÓN TRIAGE</h2>
+
+        <div class="triage-grid">
+
+            <div class="triage-item">
+                <div class="triage-dot red"></div>
+                <div>REANIMACIÓN</div>
+                <div>Atención inmediata, riesgo de vida</div>
+            </div>
+
+            <div class="triage-item">
+                <div class="triage-dot orange"></div>
+                <div>EMERGENCIA</div>
+                <div>Condición crítica, atención muy urgente</div>
+            </div>
+
+            <div class="triage-item">
+                <div class="triage-dot yellow"></div>
+                <div>URGENCIA</div>
+                <div>Condición de cuidado, no inmediata</div>
+            </div>
+
+            <div class="triage-item">
+                <div class="triage-dot green"></div>
+                <div>URGENCIA MENOR</div>
+                <div>Condición estable, atención básica</div>
+            </div>
+
+            <div class="triage-item">
+                <div class="triage-dot blue"></div>
+                <div>SIN URGENCIA</div>
+                <div>Condición leve, puede esperar</div>
+            </div>
+
+        </div>
+
+    </section>
+
+    <footer class="bottom-bar">
+        <span id="count">0 pacientes</span>
+    </footer>
+
+</div>
+    <script type="module">
+        import { pacientes, hora_sync } from '/data.js';
+
+        const INTERVALO_MS = 90 * 1000;
+
+        function renderLista(lista) {
+            const tbody = document.getElementById('tbody');
+            if (!lista || !lista.length) {
+                tbody.innerHTML = '<tr><td colspan="4" class="empty">No hay turnos pendientes (bajo 6 hs de espera).</td></tr>';
+                document.getElementById('count').textContent = '0 pacientes';
+                return;
+            }
+            let html = '';
+            lista.forEach(p => {
+                const color = (p.color_urgencia && !['-', 'transparent', 'none', 'inherit', ''].includes(p.color_urgencia)) ? p.color_urgencia : '#cbd5e1';
+                const espera = (p.tiempo_espera && p.tiempo_espera !== '-') ? `<div class="espera">⏱ ${p.tiempo_espera}</div>` : '';
+                const claseRow = p.es_tomado ? 'tomado' : '';
+                const claseBadge = p.es_tomado ? 'tomado' : '';
+                html += `
+<tr class="${claseRow}">
+    <td style="padding:0;">
+        <div style="
+            background:${color};
+            width:100%;
+            height:85px;">
+        </div>
+    </td>
+
+    <td>
+        <span class="nombre">${p.nombre_visible}</span>
+    </td>
+
+    <td>
+        <div class="hora">${p.hora_ingreso}</div>
+        ${espera}
+    </td>
+
+    <td>
+        <span class="badge ${claseBadge}">
+            ${p.estado_turno}
+        </span>
+    </td>
+</tr>`;
+            });
+            tbody.innerHTML = html;
+            const n = lista.length;
+            document.getElementById('count').textContent = n + ' paciente' + (n !== 1 ? 's' : '');
+        }
+
+        // Render inicial con variables importadas
+        renderLista(pacientes);
+        document.getElementById('ts').textContent = 'Última actualización: ' + hora_sync;
+
+        async function refrescar() {
+            const spinner = document.getElementById('spinner');
+            spinner.style.display = 'block';
+            try {
+                const resp = await fetch('/api/actualizar');
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const lista = await resp.json();
+                renderLista(lista);
+                const ahora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                document.getElementById('ts').textContent = 'Última actualización: ' + ahora;
+            } catch (e) {
+                console.error('Error al refrescar:', e);
+            } finally {
+                document.getElementById('spinner').style.display = 'none';
+            }
+        }
+
+        setInterval(refrescar, INTERVALO_MS);
+    </script>
+</body>
+
+</html>
